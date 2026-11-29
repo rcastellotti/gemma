@@ -13,6 +13,7 @@
           packages = [
             pkgs.zig
             pkgs.fish
+            pkgs.clang-tools
           ];
           shellHook = ''
             if [[ $- == *i* ]]; then
