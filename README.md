@@ -157,7 +157,7 @@ static double benchmark(gemm_fn fn,
                         const float *A, const float *B, float *C ) {
   size_t iterations = 1;
   double samples[SAMPLES];
-
+s
   // 1. calibrate
   while (1) {
     double elapsed = run_batch( fn, M, N, K, A, B, C, iterations );
@@ -186,6 +186,10 @@ double gflops = (2.0 * M * N * K) / (seconds * 1e9);
 
 a few other things to keep in mind:
 
-+ GFLOPs are a much better measurement than timing, as it allows comparing across different sizes and agains hardware's theoretical peak.
-+ timing cannot meaningfully guide us in implementation, we will use [`perf`](https://man7.org/linux/man-pages/man1/perf.1.html) and [other](https://www.amd.com/en/developer/uprof.html) [tools](https://developer.apple.com/tutorials/instruments) to measure what the current local minima is and to go past it 
++ GFLOPs are a much better measurement than timing, as it allows comparing across different sizes and agains hardware's
+theoretical peak.
++ timing cannot meaningfully guide us in implementation, we will use
+  [`perf`](https://man7.org/linux/man-pages/man1/perf.1.html) and [other](https://www.amd.com/en/developer/uprof.html)
+  [tools](https://developer.apple.com/tutorials/instruments) to measure what the current local minima is and to go past
+  it 
 + we need to add some correctness check, as fast and wrong is just wrong, sorry, i don't make the rules
