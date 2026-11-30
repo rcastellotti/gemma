@@ -79,9 +79,9 @@ and one more: `gettimeofday` can jump if NTP adjusts the clock.
 every problem? okay, got me, i lied, of course this is not measuring performance for accelerators
 that's something for later, spoiler: we will use accelerator specific timers.
 
-ok, so... good to go? not quite, when running the 16x16x16 case execution takes approximately 1.4 microseconds,
-reading the clock itself costs some CPU cycles and it can easily be a non-negligible percentage of the measurement, thus it seems
-reasonable to time many calls in batch and then compute the average execution time, a first improvement would be:
+ok, so... good to go? not quite, when running the 16x16x16 case execution takes approximately 1.4 microseconds, reading
+the clock itself costs some CPU cycles and it can easily be a non-negligible percentage of the measurement, thus it
+seems reasonable to time many calls in batch and then compute the average execution time, a first improvement would be:
 
 ```c
 #define ITERATIONS 10000
@@ -111,7 +111,9 @@ iterations *= 2;
 }
 ```
 
-a conservative rule of thumb is to make the timed region at least 1000 times longer than the effective timer resolution and measurement overhead. to get an idea of what this means in practice, we measured the elapsed time between consecutive clock readings one million times on our linux machine using `scripts/clock.c`:
+a conservative rule of thumb is to make the timed region at least 1000 times longer than the effective timer resolution
+and measurement overhead. to get an idea of what this means in practice, we measured the elapsed time between
+consecutive clock readings one million times on our linux machine using `scripts/clock.c`:
 
 ```
 Nominal resolution: 1 ns
@@ -122,7 +124,9 @@ Maximum overhead:   70051 ns
 Identical readings: 0
 ```
 
-taking the 99th percentile as a conservative estimate of the measurement overhead, we should aim for a timed region of at least 40 microseconds. we choose a considerably larger target of 50 milliseconds, which makes the contribution of the timer overhead practically negligible.
+taking the 99th percentile as a conservative estimate of the measurement overhead, we should aim for a timed region of
+at least 40 microseconds. we choose a considerably larger target of 50 milliseconds, which makes the contribution of the
+timer overhead practically negligible.
 
 ok, we are done, or are we?
 
