@@ -109,7 +109,7 @@ while (1) {
 }
 ```
 
-why 50 ms? to get a sense of the timing cost, we used `scripts/clock.c` to time an empty region one million times on our linux machine:
+why 50 ms? to get a sense of the timing cost, we ran `scripts/clock.zig` to time an empty region one million times on our linux machine:
 
 ```text
 Nominal resolution: 1 ns
