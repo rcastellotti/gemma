@@ -4,7 +4,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const mod = b.createModule(.{
-        .root_source_file = b.path("main.zig"),
+        .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -17,7 +17,6 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     const clock_exe = b.addExecutable(.{ .name = "clock", .root_module = clock_mod });
-    clock_exe.linkLibC();
 
     const run_clock = b.addRunArtifact(clock_exe);
     const clock_step = b.step("clock", "Measure monotonic clock overhead");

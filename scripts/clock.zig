@@ -41,7 +41,7 @@ pub fn main() void {
 
     for (&samples) |*sample| {
         const start = nowNs();
-        asm volatile ("" ::: "memory");
+        asm volatile ("" ::: .{ .memory = true });
         const end = nowNs();
         sample.* = end - start;
     }
