@@ -155,7 +155,7 @@ static double benchmark(gemm_fn fn,
                         const float *A, const float *B, float *C ) {
   size_t iterations = 1;
   double samples[SAMPLES];
-s
+
   // 1. calibrate
   while (1) {
     double elapsed = run_batch( fn, M, N, K, A, B, C, iterations );
