@@ -1,8 +1,8 @@
 const std = @import("std");
 const Io = std.Io;
 
-const help = @import("commands/help.zig");
-const list = @import("commands/list.zig");
+const help = @import("cmd/help.zig");
+const list = @import("cmd/list.zig");
 
 const Command = enum {
     help,

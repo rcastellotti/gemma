@@ -191,3 +191,51 @@ theoretical peak.
   [tools](https://developer.apple.com/tutorials/instruments) to measure what the current local minima is and to go past
   it 
 + we need to add some correctness check, as fast and wrong is just wrong, sorry, i don't make the rules
+
+
+## sGEMM
+
+i am gonna benchmark GEneric Matrix Mulitplication in a simplified form: 
+
+$$
+C = AB,\qquad
+A \in \mathbb{R}^{M \times K},\quad
+B \in \mathbb{R}^{K \times N},\quad
+C \in \mathbb{R}^{M \times N}.
+$$
+
+i am using zig to write the benchmarking tool for $REASONS (todo: add), while the kernels will be written in C/whatever:
+
+thus, we define:
+
+```zig
+pub const KernelFn = *const fn (usize, usize, usize, [*]const f32, [*]const f32, [*]f32) callconv(.c) void;
+
+extern fn gemm_ijk(usize, usize, usize, [*]const f32, [*]const f32, [*]f32) void;
+
+pub const Kernel = struct { name: []const u8, run: KernelFn };
+pub const kernels = [_]Kernel{
+    .{ .name = "ijk", .run = &gemm_ijk },
+};
+```
+
+where the function implementation is:
+
+```c
+/* Row-major FP32*/
+void gemm_ijk(size_t m, size_t n, size_t k,
+              const float *a, const float *b, float *c)
+{
+    for (size_t i = 0; i < m; ++i) {
+        for (size_t j = 0; j < n; ++j) {
+            float sum = 0.0f;
+            for (size_t p = 0; p < k; ++p) {
+                sum += a[i * k + p] * b[p * n + j];
+            }
+            c[i * n + j] = sum;
+        }
+    }
+}
+```
+
+and then add infrastructure to run the benchmarks as specified in the section above.
