@@ -17,7 +17,7 @@ pub fn main(init: std.process.Init) void {
     const result = switch (command) {
         .help => help.execute(&stdout.interface),
         .list => list.execute(&stdout.interface),
-        .run => |options| run.execute(init.io, options, &stdout.interface, &stderr.interface),
+        .run => |options| run.execute(init.io, options, &stdout.interface),
     };
     result catch |err| exitWithError(&stderr.interface, err);
 }

@@ -1,4 +1,4 @@
-const ijk = @import("./kernels/ijk.zig");
+const kernels = @import("./kernels.zig");
 
 pub const Case = struct {
     name: []const u8,
@@ -33,6 +33,6 @@ pub const Kernel = struct {
     run: KernelFn,
 };
 
-pub const kernels = [_]Kernel{
-	.{ .name = "ijk", .run = &ijk.ijk },
+pub const ks = [_]Kernel{
+    .{ .name = "ijk", .run = &kernels.ijk },
 };

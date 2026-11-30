@@ -21,21 +21,16 @@ pub fn parseOptions(
             for (config.cases) |tc| {
                 if (std.mem.eql(u8, tc.name, name)) break;
             } else {
-                try stderr.print("unknown test case: {s}\navailable test cases:", .{name});
-                for (config.cases) |tc| try stderr.print(" {s}", .{tc.name});
-                try stderr.writeByte('\n');
+                try stderr.print("unknown test case: {s}\n", .{name});
                 return error.InvalidArgument;
             }
             options.case = name;
         } else if (std.mem.eql(u8, arg, "--kernel")) {
             const name = try takeValue(&remaining, arg, stderr);
-            for (config.kernels) |kernel| {
+            for (config.ks) |kernel| {
                 if (std.mem.eql(u8, kernel.name, name)) break;
             } else {
-                try stderr.print("unknown kernel: {s}\navailable kernels:", .{name});
-                if (config.kernels.len == 0) try stderr.writeAll(" none");
-                for (config.kernels) |kernel| try stderr.print(" {s}", .{kernel.name});
-                try stderr.writeByte('\n');
+                try stderr.print("unknown kernel: {s}\n", .{name});
                 return error.InvalidArgument;
             }
             options.kernel = name;
@@ -65,24 +60,19 @@ pub fn execute(
     io: std.Io,
     options: Options,
     stdout: *std.Io.Writer,
-    stderr: *std.Io.Writer,
 ) !void {
-    if (config.kernels.len == 0) {
-        try stderr.writeAll("bench: no benchmark kernels configured\n");
-        return error.NoKernels;
-    }
-
     const allocator = std.heap.page_allocator;
     var table: std.Io.Writer.Allocating = .init(allocator);
     defer table.deinit();
-    try table.writer.writeAll("case             kernel            M      N      K    time (ms)    GFLOP/s\n");
+    try table.writer.print("{s: <16} {s: <16} {s: >4} {s: >6} {s: >6} {s: >12} {s: >11}\n", .{
+        "case", "kernel", "M", "N", "K", "time (ms)", "GFLOP/s",
+    });
 
     try run(
         io,
         options,
         allocator,
         &table.writer,
-        stderr,
     );
 
     try stdout.writeAll(table.written());
@@ -93,17 +83,14 @@ fn run(
     options: Options,
     allocator: std.mem.Allocator,
     table: *std.Io.Writer,
-    stderr: *std.Io.Writer,
 ) !void {
-    const total = if (options.case == null) config.cases.len else 1;
     var index: usize = 0;
     for (config.cases) |tc| {
         if (options.case) |name| {
             if (!std.mem.eql(u8, tc.name, name)) continue;
         }
         index += 1;
-        try stderr.print("[{d}/{d}] {s} ({d}x{d}x{d})\n", .{ index, total, tc.name, tc.m, tc.n, tc.p });
-        try runCase(io, tc, options, allocator, table, stderr);
+        try runCase(io, tc, options, allocator, table);
     }
 }
 
@@ -113,7 +100,6 @@ fn runCase(
     options: Options,
     allocator: std.mem.Allocator,
     table: *std.Io.Writer,
-    stderr: *std.Io.Writer,
 ) !void {
     const a = try allocator.alloc(f32, tc.m * tc.p);
     defer allocator.free(a);
@@ -127,12 +113,11 @@ fn runCase(
     fillRandom(a, random);
     fillRandom(b, random);
 
-    for (config.kernels) |kernel| {
+    for (config.ks) |kernel| {
         if (options.kernel) |name| {
             if (!std.mem.eql(u8, kernel.name, name)) continue;
         }
 
-        try stderr.print("  running {s} with kernel {s}\n", .{ tc.name, kernel.name });
         const start = std.Io.Timestamp.now(io, .awake);
         kernel.run(tc.m, tc.n, tc.p, a.ptr, b.ptr, c.ptr);
         asm volatile ("" ::: .{ .memory = true });
