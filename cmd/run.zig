@@ -1,6 +1,10 @@
 const std = @import("std");
 const config = @import("../config.zig");
 
+const target_batch_ns: u64 = 50_000_000;
+const max_iterations: usize = 1 << 20;
+const sample_count = 9;
+
 pub const Options = struct {
     case: ?[]const u8 = null,
     kernel: ?[]const u8 = null,
@@ -47,7 +51,9 @@ fn takeValue(
     flag: []const u8,
     stderr: *std.Io.Writer,
 ) ![]const u8 {
-    if (remaining.len == 0 or remaining.*[0].len == 0 or std.mem.startsWith(u8, remaining.*[0], "--")) {
+    if (remaining.len == 0 or remaining.*[0].len == 0 or
+        std.mem.startsWith(u8, remaining.*[0], "--"))
+    {
         try stderr.print("{s} requires a value\n", .{flag});
         return error.InvalidArgument;
     }
@@ -60,11 +66,13 @@ pub fn execute(
     io: std.Io,
     options: Options,
     stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
 ) !void {
     const allocator = std.heap.page_allocator;
     var table: std.Io.Writer.Allocating = .init(allocator);
     defer table.deinit();
-    try table.writer.print("{s: <16} {s: <16} {s: >4} {s: >6} {s: >6} {s: >12} {s: >11}\n", .{
+
+    try table.writer.print("\n{s: <16} {s: <16} {s: >4} {s: >6} {s: >6} {s: >12} {s: >11}\n", .{
         "case", "kernel", "M", "N", "K", "time (ms)", "GFLOP/s",
     });
 
@@ -73,6 +81,7 @@ pub fn execute(
         options,
         allocator,
         &table.writer,
+        stderr,
     );
 
     try stdout.writeAll(table.written());
@@ -83,6 +92,7 @@ fn run(
     options: Options,
     allocator: std.mem.Allocator,
     table: *std.Io.Writer,
+    stderr: *std.Io.Writer,
 ) !void {
     var index: usize = 0;
     for (config.cases) |tc| {
@@ -90,7 +100,8 @@ fn run(
             if (!std.mem.eql(u8, tc.name, name)) continue;
         }
         index += 1;
-        try runCase(io, tc, options, allocator, table);
+        try stderr.print("running case: {s}\n", .{tc.name});
+        try runCase(io, tc, options, allocator, table, stderr);
     }
 }
 
@@ -100,6 +111,7 @@ fn runCase(
     options: Options,
     allocator: std.mem.Allocator,
     table: *std.Io.Writer,
+    stderr: *std.Io.Writer,
 ) !void {
     const a = try allocator.alloc(f32, tc.m * tc.p);
     defer allocator.free(a);
@@ -118,12 +130,24 @@ fn runCase(
             if (!std.mem.eql(u8, kernel.name, name)) continue;
         }
 
-        const start = std.Io.Timestamp.now(io, .awake);
-        kernel.run(tc.m, tc.n, tc.p, a.ptr, b.ptr, c.ptr);
-        asm volatile ("" ::: .{ .memory = true });
-        const elapsed = start.durationTo(std.Io.Timestamp.now(io, .awake)).nanoseconds;
-        if (elapsed == 0) return error.InsufficientClockResolution;
-        const ns = asFloat(elapsed);
+        try stderr.print("  running kernel: {s}\n", .{kernel.name});
+
+        var iterations: usize = 1;
+        while (true) {
+            const elapsed = try runBatch(io, kernel, tc, iterations, a, b, c);
+            if (elapsed >= target_batch_ns or iterations >= max_iterations) break;
+            iterations *= 2;
+        }
+
+        var samples: [sample_count]f64 = undefined;
+        for (&samples, 0..) |*sample, i| {
+            try stderr.print("    iteration {d}/{d}\n", .{ i + 1, sample_count });
+            const elapsed = try runBatch(io, kernel, tc, iterations, a, b, c);
+            sample.* = asFloat(elapsed) / asFloat(iterations);
+        }
+        std.mem.sort(f64, &samples, {}, comptime std.sort.asc(f64));
+
+        const ns = samples[sample_count / 2];
         const operations = 2.0 * asFloat(tc.m) * asFloat(tc.n) * asFloat(tc.p);
         const ms = ns / 1e6;
         const gflops = operations / ns;
@@ -132,6 +156,25 @@ fn runCase(
             tc.name, kernel.name, tc.m, tc.n, tc.p, ms, gflops,
         });
     }
+}
+
+fn runBatch(
+    io: std.Io,
+    kernel: config.Kernel,
+    tc: config.Case,
+    iterations: usize,
+    a: []const f32,
+    b: []const f32,
+    c: []f32,
+) !u64 {
+    const start = std.Io.Timestamp.now(io, .awake);
+    for (0..iterations) |_| {
+        kernel.run(tc.m, tc.n, tc.p, a.ptr, b.ptr, c.ptr);
+        asm volatile ("" ::: .{ .memory = true });
+    }
+    const elapsed = start.durationTo(std.Io.Timestamp.now(io, .awake)).nanoseconds;
+    if (elapsed <= 0) return error.InsufficientClockResolution;
+    return @intCast(elapsed);
 }
 
 fn fillRandom(matrix: []f32, random: std.Random) void {
