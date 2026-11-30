@@ -17,3 +17,29 @@ pub fn ijk(
         }
     }
 }
+
+// Row-major FP32: A[m, p] × B[p, n] = C[m, n], with the j loop
+// innermost so both B and C are traversed contiguously.
+pub fn ikj(
+    m: usize,
+    n: usize,
+    p: usize,
+    a: [*]const f32,
+    b: [*]const f32,
+    c: [*]f32,
+) void {
+    for (0..m) |i| {
+        const c_row = c + i * n;
+        for (0..n) |j| {
+            c_row[j] = 0.0;
+        }
+
+        for (0..p) |k| {
+            const a_value = a[i * p + k];
+            const b_row = b + k * n;
+            for (0..n) |j| {
+                c_row[j] += a_value * b_row[j];
+            }
+        }
+    }
+}
