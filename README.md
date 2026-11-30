@@ -79,43 +79,39 @@ and one more: `gettimeofday` can jump if NTP adjusts the clock.
 every problem? okay, got me, i lied, of course this is not measuring performance for accelerators
 that's something for later, spoiler: we will use accelerator specific timers.
 
-ok, so... good to go? not quite, when running the 16x16x16 case execution takes approximately 1.4 microseconds, reading
-the clock itself costs some CPU cycles and it can easily be a non-negligible percentage of the measurement, thus it
-seems reasonable to time many calls in batch and then compute the average execution time, a first improvement would be:
+ok, so... good to go? not quite. the `16×16×16` case takes about 1.4 microseconds, so even a few tens of nanoseconds spent reading the clock can show up in the measurement. a first improvement is to time a batch of calls and divide the elapsed time by the number of calls:
 
 ```c
 #define ITERATIONS 10000
+
 start = now_ns();
 for (i = 0; i < ITERATIONS; i++) {
   gemm_kernel(...);
 }
 end = now_ns();
-time_per_call = (end - start) / ITERATIONS;
+time_per_call = (double)(end - start) / ITERATIONS;
 ```
 
-now the execution time is ~14ms and clock-reading error is negligible, however as we scale the dimension of inputs it is
-simply unfeasible to run the benchmark 10 thousand times. there is not a single call count working for every test
-case, so we introduce a _calibration_ loop, in which we increase the count exponentially until we reach a suitable
-iteration number:
+that gives us a batch of roughly 14 ms for the tiny case, with just two clock reads. but 10,000 iterations get expensive as the matrices grow, so we use a *calibration* loop to pick an iteration count for each case. we start with one iteration and double the count until the batch reaches 50 ms or we hit the iteration cap:
 
 ```c
 #define TARGET_TIME 0.05
 #define MAX_ITERS ((size_t)1 << 20)
 
+size_t iterations = 1;
+
 while (1) {
   double elapsed = run_batch(fn, M, N, K, A, B, C, iterations);
-  if (elapsed >= TARGET_TIME || iterations >=MAX_ITERS) {
+  if (elapsed >= TARGET_TIME || iterations >= MAX_ITERS) {
     break;
   }
-iterations *= 2;
+  iterations *= 2;
 }
 ```
 
-a conservative rule of thumb is to make the timed region at least 1000 times longer than the effective timer resolution
-and measurement overhead. to get an idea of what this means in practice, we measured the elapsed time between
-consecutive clock readings one million times on our linux machine using `scripts/clock.c`:
+why 50 ms? to get a sense of the timing cost, we used `scripts/clock.c` to time an empty region one million times on our linux machine:
 
-```
+```text
 Nominal resolution: 1 ns
 Minimum nonzero:    10 ns
 Median overhead:    20 ns
@@ -124,9 +120,7 @@ Maximum overhead:   70051 ns
 Identical readings: 0
 ```
 
-taking the 99th percentile as a conservative estimate of the measurement overhead, we should aim for a timed region of
-at least 40 microseconds. we choose a considerably larger target of 50 milliseconds, which makes the contribution of the
-timer overhead practically negligible.
+the median empty-region measurement was 20 ns, and the 99th percentile was 40 ns. if we want a timing cost of 40 ns to account for at most 0.1% of a measurement, the batch needs to last at least 40 µs. at our 50 ms target, those same 40 ns account for just 0.00008% of the measured time.
 
 ok, we are done, or are we?
 
