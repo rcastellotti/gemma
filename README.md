@@ -1,5 +1,22 @@
 # GEMM{Android, AMD, Apple Silicon}
 
+## Apple GPU baseline
+
+On macOS, `mps-f32` uses `MPSMatrixMultiplication` for row-major FP32 GEMM.
+The benchmark reports host wall time and Metal command-buffer GPU time in
+separate columns. The host measurement includes command submission, waiting
+for completion, and copying the result to host memory; the GPU measurement
+uses the command buffer's GPU start and end timestamps.
+
+For a Core ML Neural Engine comparison, build with `zig build -Dane=true`.
+This generates fixed-shape FP32 Core ML GEMM models and requires Python with
+`coremltools` (the build script creates a local `.zig-cache` virtualenv if
+needed). Core ML uses CPU plus Neural Engine with GPU excluded. The benchmark
+checks Core ML's compute plan and refuses to label the run as an ANE result
+unless the GEMM layer is assigned to the Neural Engine. Its reported Core ML
+time is prediction latency; host time also includes array conversion and
+result copying.
+
 pardon my french across the entire report, i'd rather have you think i am a skid than have you try to eyeball whether
 this was gippity generated.
 

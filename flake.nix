@@ -15,6 +15,7 @@
             pkgs.zig
             pkgs.fish
             pkgs.clang-tools
+            pkgs.python312
           ];
           shellHook = ''
             if [[ $- == *i* ]]; then

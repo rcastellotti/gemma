@@ -4,10 +4,11 @@ const Io = std.Io;
 const help =
     \\GEMMA3 benchmark - by rcastellotti.dev
     \\usage: bench
-    \\       bench <help|list>
+    \\       bench <help|list|run>
     \\
     \\commands:
     \\  help             show this help
+    \\  run              guess what, it runs benchmarks
     \\  list             list test cases
     \\
 ;
