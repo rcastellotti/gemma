@@ -3,46 +3,16 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-import contextlib
-import io
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".zig-cache"
 MODEL_DIR = CACHE / "coreml-models"
-VENV = CACHE / "coremltools-venv-py312"
-
-try:
-    # Core ML's Python prediction/compute-plan proxy extensions aren't used
-    # here; native inference and placement inspection happen in coreml_bridge.m.
-    with contextlib.redirect_stderr(io.StringIO()):
-        import coremltools as ct
-        from coremltools.models import datatypes
-        from coremltools.models.neural_network import NeuralNetworkBuilder
-        from coremltools.proto import FeatureTypes_pb2
-except ImportError:
-    if os.environ.get("GEMMA_COREMLTOOLS_BOOTSTRAPPED") == "1":
-        raise
-    subprocess.run([sys.executable, "-m", "venv", str(VENV)], check=True)
-    venv_python = VENV / "bin" / "python"
-    subprocess.run(
-        [
-            str(venv_python),
-            "-m",
-            "pip",
-            "install",
-            "--quiet",
-            "--disable-pip-version-check",
-            "coremltools==9.0",
-        ],
-        check=True,
-    )
-    env = os.environ.copy()
-    env["GEMMA_COREMLTOOLS_BOOTSTRAPPED"] = "1"
-    os.execve(str(venv_python), [str(venv_python), str(Path(__file__))], env)
+# This script runs inside the uv2nix-provided Nix shell environment.
+import coremltools as ct
+from coremltools.models import datatypes
+from coremltools.models.neural_network import NeuralNetworkBuilder
+from coremltools.proto import FeatureTypes_pb2
 
 
 CASES = (

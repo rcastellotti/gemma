@@ -8,10 +8,10 @@ separate columns. The host measurement includes command submission, waiting
 for completion, and copying the result to host memory; the GPU measurement
 uses the command buffer's GPU start and end timestamps.
 
-For a Core ML Neural Engine comparison, build with `zig build -Dane=true`.
-This generates fixed-shape FP32 Core ML GEMM models and requires Python with
-`coremltools` (the build script creates a local `.zig-cache` virtualenv if
-needed). Core ML uses CPU plus Neural Engine with GPU excluded. The benchmark
+On Apple Silicon, the build also includes a Core ML Neural Engine comparison.
+This generates fixed-shape FP32 Core ML GEMM models using the `coremltools`
+environment supplied by the Nix dev shell. Core ML uses CPU plus Neural Engine
+with GPU excluded. The benchmark
 checks Core ML's compute plan and refuses to label the run as an ANE result
 unless the GEMM layer is assigned to the Neural Engine. Its reported Core ML
 time is prediction latency; host time also includes array conversion and

@@ -3,17 +3,12 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const build_options = b.addOptions();
-    const mps_enabled = target.result.os.tag == .macos;
-    build_options.addOption(bool, "mps_enabled", mps_enabled);
-    const ane_enabled = b.option(bool, "ane", "Enable the Core ML Neural Engine GEMM backend") orelse false;
-    build_options.addOption(bool, "ane_enabled", ane_enabled);
+    const is_macos = target.result.os.tag == .macos;
     const mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
     });
-    mod.addOptions("build_options", build_options);
     const exe = b.addExecutable(.{ .name = "bench", .root_module = mod });
     if (target.result.os.tag == .macos) {
         const sdk_path = std.mem.trim(u8, b.run(&.{ "xcrun", "--show-sdk-path" }), "\r\n");
@@ -25,9 +20,7 @@ pub fn build(b: *std.Build) void {
         mod.linkFramework("MetalPerformanceShaders", .{});
         mod.linkFramework("Accelerate", .{});
     }
-    if (ane_enabled) {
-        if (target.result.os.tag != .macos or target.result.cpu.arch != .aarch64)
-            @panic("Core ML Neural Engine backend requires Apple Silicon macOS");
+    if (is_macos and target.result.cpu.arch == .aarch64) {
         mod.addCSourceFiles(.{ .files = &.{"src/coreml_bridge.m"}, .flags = &.{"-fobjc-arc"} });
         mod.linkFramework("CoreML", .{});
         mod.linkFramework("Foundation", .{});

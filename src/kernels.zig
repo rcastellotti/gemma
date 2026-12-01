@@ -44,7 +44,6 @@ pub fn ikj(
     }
 }
 const builtin = @import("builtin");
-const build_options = @import("build_options");
 const std = @import("std");
 
 // Accelerate's CBLAS entry point. Matrices use row-major storage, matching
@@ -108,7 +107,6 @@ extern "c" fn mps_gemm_get_gpu_time_ns() u64;
 
 pub fn mps_f32(m: usize, n: usize, k: usize, a: [*]const f32, b: [*]const f32, c: [*]f32) void {
     if (comptime builtin.os.tag != .macos) @panic("MPS is available only on macOS");
-    if (comptime !build_options.mps_enabled) @panic("MPS was not enabled at build time");
     const status = mps_gemm_f32(m, n, k, a, b, c);
     if (status != 0) std.debug.panic("MPS GEMM failed (bridge status {d})", .{status});
 }
@@ -127,17 +125,17 @@ extern "c" fn coreml_reset_inference_time() void;
 extern "c" fn coreml_get_inference_time_ns() u64;
 
 pub fn coreml_ane_f32(m: usize, n: usize, k: usize, a: [*]const f32, b: [*]const f32, c: [*]f32) void {
-    if (comptime builtin.os.tag != .macos or !build_options.ane_enabled) @panic("Core ML ANE backend is disabled");
+    if (comptime builtin.os.tag != .macos or builtin.cpu.arch != .aarch64) @panic("Core ML ANE is available only on Apple Silicon macOS");
     const status = coreml_gemm_f32(m, n, k, a, b, c);
     if (status != 0) std.debug.panic("Core ML GEMM failed (bridge status {d})", .{status});
 }
 
 pub fn coreml_reset_time() void {
-    if (comptime builtin.os.tag == .macos and build_options.ane_enabled) coreml_reset_inference_time();
+    if (comptime builtin.os.tag == .macos and builtin.cpu.arch == .aarch64) coreml_reset_inference_time();
 }
 
 pub fn coreml_get_time_ns() u64 {
-    if (comptime builtin.os.tag == .macos and build_options.ane_enabled) return coreml_get_inference_time_ns();
+    if (comptime builtin.os.tag == .macos and builtin.cpu.arch == .aarch64) return coreml_get_inference_time_ns();
     return 0;
 }
 

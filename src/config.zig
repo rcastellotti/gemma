@@ -1,5 +1,4 @@
 const kernels = @import("./kernels.zig");
-const build_options = @import("build_options");
 
 pub const Case = struct {
     name: []const u8,
@@ -42,12 +41,12 @@ pub const Kernel = struct {
 };
 
 const base_ks = [_]Kernel{
-    // .{ .name = "ijk", .run = &kernels.ijk },
-    // .{ .name = "ikj", .run = &kernels.ikj },
+    .{ .name = "ijk", .run = &kernels.ijk },
+    .{ .name = "ikj", .run = &kernels.ikj },
     .{ .name = "accelerate-f32", .run = &kernels.accelerate_f32 },
 };
 
-const mps_ks = if (build_options.mps_enabled)
+const mps_ks = if (@import("builtin").os.tag == .macos)
     [_]Kernel{.{
         .name = "mps-f32",
         .run = &kernels.mps_f32,
@@ -57,7 +56,7 @@ const mps_ks = if (build_options.mps_enabled)
 else
     [_]Kernel{};
 
-const coreml_ks = if (build_options.ane_enabled)
+const coreml_ks = if (@import("builtin").os.tag == .macos and @import("builtin").cpu.arch == .aarch64)
     [_]Kernel{.{
         .name = "coreml-ane-f32",
         .run = &kernels.coreml_ane_f32,
