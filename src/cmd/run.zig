@@ -8,6 +8,7 @@ const sample_count = 9;
 pub const Options = struct {
     case: ?[]const u8 = null,
     kernel: ?[]const u8 = null,
+    once: bool = false,
 };
 
 pub fn parseOptions(
@@ -38,6 +39,8 @@ pub fn parseOptions(
                 return error.InvalidArgument;
             }
             options.kernel = name;
+        } else if (std.mem.eql(u8, arg, "--once")) {
+            options.once = true;
         } else {
             try stderr.print("unknown option: {s}\n", .{arg});
             return error.InvalidArgument;
@@ -139,15 +142,16 @@ fn runCase(
             iterations *= 2;
         }
 
+        const samples_to_run: usize = if (options.once) 1 else sample_count;
         var samples: [sample_count]f64 = undefined;
-        for (&samples, 0..) |*sample, i| {
-            try stderr.print("    iteration {d}/{d}\n", .{ i + 1, sample_count });
+        for (samples[0..samples_to_run], 0..) |*sample, i| {
+            try stderr.print("    iteration {d}/{d}\n", .{ i + 1, samples_to_run });
             const elapsed = try runBatch(io, kernel, tc, iterations, a, b, c);
             sample.* = asFloat(elapsed) / asFloat(iterations);
         }
-        std.mem.sort(f64, &samples, {}, comptime std.sort.asc(f64));
+        std.mem.sort(f64, samples[0..samples_to_run], {}, comptime std.sort.asc(f64));
 
-        const ns = samples[sample_count / 2];
+        const ns = samples[samples_to_run / 2];
         const operations = 2.0 * asFloat(tc.m) * asFloat(tc.n) * asFloat(tc.p);
         const ms = ns / 1e6;
         const gflops = operations / ns;
