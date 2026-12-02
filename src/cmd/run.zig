@@ -7,7 +7,8 @@ const sample_count = 9;
 
 pub const Options = struct {
     case: ?[]const u8 = null,
-    kernel: ?[]const u8 = null,
+    kernels: [config.ks.len]bool = @splat(false),
+    has_kernel_filter: bool = false,
 };
 
 pub fn parseOptions(
@@ -31,19 +32,48 @@ pub fn parseOptions(
             options.case = name;
         } else if (std.mem.eql(u8, arg, "--kernel")) {
             const name = try takeValue(&remaining, arg, stderr);
-            for (config.ks) |kernel| {
-                if (std.mem.eql(u8, kernel.name, name)) break;
-            } else {
+            var found = false;
+            for (config.ks, 0..) |kernel, i| {
+                if (kernelMatches(kernel, name)) {
+                    options.kernels[i] = true;
+                    found = true;
+                }
+            }
+            if (!found) {
                 try stderr.print("unknown kernel: {s}\n", .{name});
                 return error.InvalidArgument;
             }
-            options.kernel = name;
+            options.has_kernel_filter = true;
         } else {
             try stderr.print("unknown option: {s}\n", .{arg});
             return error.InvalidArgument;
         }
     }
     return options;
+}
+
+fn kernelMatches(kernel: config.Kernel, requested: []const u8) bool {
+    const slash = std.mem.indexOfScalar(u8, requested, '/') orelse
+        return std.mem.eql(u8, kernel.name, requested);
+    const accelerator = requested[0..slash];
+    const stem = requested[slash + 1 ..];
+    const actual_accelerator: []const u8 = if (kernel.get_gpu_time_ns != null)
+        "GPU"
+    else if (kernel.get_coreml_time_ns != null)
+        "ANE"
+    else
+        "CPU";
+    if (!std.mem.eql(u8, accelerator, actual_accelerator)) return false;
+
+    if (std.mem.startsWith(u8, kernel.name, stem)) return true;
+    const suffix: []const u8 = if (std.mem.endsWith(u8, kernel.name, "-ane-f32"))
+        "-ane-f32"
+    else if (std.mem.endsWith(u8, kernel.name, "-f32"))
+        "-f32"
+    else
+        "";
+    const short_name = kernel.name[0 .. kernel.name.len - suffix.len];
+    return std.mem.startsWith(u8, short_name, stem);
 }
 
 fn takeValue(
@@ -72,8 +102,8 @@ pub fn execute(
     var table: std.Io.Writer.Allocating = .init(allocator);
     defer table.deinit();
 
-    try table.writer.print("\n{s: <16} {s: <20} {s: >4} {s: >6} {s: >6} {s: >12} {s: >12} {s: >12} {s: >14} {s: >14} {s: >16}\n", .{
-        "case", "kernel", "M", "N", "K", "host (ms)", "GPU (ms)", "CoreML (ms)", "host GFLOP/s", "GPU GFLOP/s", "CoreML GFLOP/s",
+    try table.writer.print("\n{s: <6} {s: <24} {s: >4} {s: >6} {s: >6} {s: >12} {s: >12}\n", .{
+        "case", "kernel", "M", "N", "K", "ms", "GFLOP/s",
     });
 
     try run(
@@ -125,10 +155,8 @@ fn runCase(
     fillRandom(a, random);
     fillRandom(b, random);
 
-    for (config.ks) |kernel| {
-        if (options.kernel) |name| {
-            if (!std.mem.eql(u8, kernel.name, name)) continue;
-        }
+    for (config.ks, 0..) |kernel, kernel_index| {
+        if (options.has_kernel_filter and !options.kernels[kernel_index]) continue;
 
         try stderr.print("  running kernel: {s}\n", .{kernel.name});
 
@@ -157,23 +185,27 @@ fn runCase(
         const gpu_ns = gpu_samples[sample_count / 2];
         const coreml_ns = coreml_samples[sample_count / 2];
         const operations = 2.0 * asFloat(tc.m) * asFloat(tc.n) * asFloat(tc.p);
-        const host_ms = host_ns / 1e6;
-        const gpu_ms = gpu_ns / 1e6;
         const host_gflops = operations / host_ns;
         const gpu_gflops = if (gpu_ns > 0) operations / gpu_ns else 0;
         const coreml_gflops = if (coreml_ns > 0) operations / coreml_ns else 0;
 
         if (kernel.get_gpu_time_ns != null) {
-            try table.print("{s: <16} {s: <20} {d: >4} {d: >6} {d: >6} {d: >12.4} {d: >12.4} {s: >12} {d: >14.3} {d: >14.3} {s: >16}\n", .{
-                tc.name, kernel.name, tc.m, tc.n, tc.p, host_ms, gpu_ms, "-", host_gflops, gpu_gflops, "-",
+            const label = try std.fmt.allocPrint(allocator, "GPU/{s}", .{kernel.name});
+            defer allocator.free(label);
+            try table.print("{s: <6} {s: <24} {d: >4} {d: >6} {d: >6} {d: >12.4} {d: >12.3}\n", .{
+                tc.name, label, tc.m, tc.n, tc.p, gpu_ns / 1e6, gpu_gflops,
             });
         } else if (kernel.get_coreml_time_ns != null) {
-            try table.print("{s: <16} {s: <20} {d: >4} {d: >6} {d: >6} {d: >12.4} {s: >12} {d: >12.4} {d: >14.3} {s: >14} {d: >16.3}\n", .{
-                tc.name, kernel.name, tc.m, tc.n, tc.p, host_ms, "-", coreml_ns / 1e6, host_gflops, "-", coreml_gflops,
+            const label = try std.fmt.allocPrint(allocator, "ANE/{s}", .{kernel.name});
+            defer allocator.free(label);
+            try table.print("{s: <6} {s: <24} {d: >4} {d: >6} {d: >6} {d: >12.4} {d: >12.3}\n", .{
+                tc.name, label, tc.m, tc.n, tc.p, coreml_ns / 1e6, coreml_gflops,
             });
         } else {
-            try table.print("{s: <16} {s: <20} {d: >4} {d: >6} {d: >6} {d: >12.4} {s: >12} {s: >12} {d: >14.3} {s: >14} {s: >16}\n", .{
-                tc.name, kernel.name, tc.m, tc.n, tc.p, host_ms, "-", "-", host_gflops, "-", "-",
+            const label = try std.fmt.allocPrint(allocator, "CPU/{s}", .{kernel.name});
+            defer allocator.free(label);
+            try table.print("{s: <6} {s: <24} {d: >4} {d: >6} {d: >6} {d: >12.4} {d: >12.3}\n", .{
+                tc.name, label, tc.m, tc.n, tc.p, host_ns / 1e6, host_gflops,
             });
         }
     }

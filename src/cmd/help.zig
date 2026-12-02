@@ -9,7 +9,7 @@ const help =
     \\commands:
     \\  help             show this help
     \\  run              guess what, it runs benchmarks
-    \\  list             list test cases
+    \\  list             list test cases and available kernels
     \\
 ;
 
