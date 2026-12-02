@@ -333,3 +333,15 @@ LBB241_17:
     b.ne    LBB241_17           
   ```
 
+## Measuring serial memory bandwidth
+
+The development shell also provides the upstream STREAM Triad benchmark, fetched and hash-pinned by Nix. Run it with:
+
+```sh
+nix develop
+stream
+```
+
+The package uses 32 million double-precision elements per array (about 768 MiB total across three arrays) and 20 iterations, so the data set is larger than cache. Use the `Triad` best rate in `MB/s`; divide by 1000 to convert it to decimal `GB/s`. Repeat runs while the machine is idle and use a representative median.
+
+On macOS, the STREAM wrapper requests `QOS_CLASS_USER_INITIATED`, which biases scheduling toward performance cores. macOS does not provide a supported public API to pin a thread to a specific core, so this is a scheduling preference rather than a guarantee. The M2's published 100 GB/s is whole-chip bandwidth and should not be used as the single-thread result.
