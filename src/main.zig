@@ -5,7 +5,7 @@ const run = @import("cmd/run.zig");
 
 const Command = union(enum) {
     help,
-    list,
+    list: bool,
     run: run.Options,
 };
 
@@ -16,7 +16,7 @@ pub fn main(init: std.process.Init) void {
     const command = parseArgs(args[1..], &stderr.interface) catch |err| exitWithError(&stderr.interface, err);
     const result = switch (command) {
         .help => help.execute(&stdout.interface),
-        .list => list.execute(&stdout.interface),
+        .list => |json| list.execute(&stdout.interface, json),
         .run => |options| run.execute(init.io, options, &stdout.interface, &stderr.interface),
     };
     result catch |err| exitWithError(&stderr.interface, err);
@@ -39,10 +39,15 @@ fn parseArgs(args: []const [:0]const u8, stderr: *std.Io.Writer) !Command {
         return .{ .run = try run.parseOptions(rest, stderr) };
     }
 
+    if (std.mem.eql(u8, name, "list")) {
+        if (rest.len == 0) return .{ .list = false };
+        if (rest.len == 1 and std.mem.eql(u8, rest[0], "--json")) return .{ .list = true };
+        try stderr.writeAll("list accepts only --json\n");
+        return error.InvalidArgument;
+    }
+
     const command: Command = if (std.mem.eql(u8, name, "help"))
         .help
-    else if (std.mem.eql(u8, name, "list"))
-        .list
     else {
         try stderr.print("unknown command: {s}\n", .{name});
         return error.InvalidArgument;
