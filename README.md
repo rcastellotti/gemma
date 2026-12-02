@@ -203,6 +203,7 @@ A = [ a00 a01 ]     B = [ b00 b01 ]
     [ a10 a11 ]         [ b10 b11 ]
 ```
 to compute the first output row, this kernel visits B by columns: 
+
 ```
 C[0,0]: b00 → b10
 C[0,1]: b01 → b11
@@ -216,10 +217,7 @@ b00 b01 | b10 b11
 
 thus each inner loop jumps over b01 to reach the next value.
 
-
-
-
-```
+```sh
 sudo mperf -e cycles \
   -e instructions \
   -e l1d-load-misses \
@@ -257,7 +255,7 @@ b10 → b11
 ```
 thus elements are likely to already be in caches, we can measure the effect of this simple reordering:
 
-```
+```sh
 $ sudo mperf -e cycles \
   -e instructions \
   -e l1d-load-misses \
@@ -285,3 +283,53 @@ xl               ikj               512    512    512     317.1809       0.846
        0.687062000 seconds user
        0.008896000 seconds sys
 ```
+
+furthermore, the compiler is unrolling with a factor of 6:
+
+```sh
+zig build-exe src/main.zig -O ReleaseFast -mcpu=native -femit-asm=/tmp/bench.s
+```
+
+```asm
+LBB241_17:
+    add     x13, x28, x11
+    add     x14, x10, x11
+
+    ldr     s1, [x14]           // j + 0
+    fmul    s1, s0, s1
+    ldp     s2, s3, [x13]
+    fadd    s1, s2, s1
+    str     s1, [x13]
+
+    ldr     s1, [x14, #4]       // j + 1
+    fmul    s1, s0, s1
+    fadd    s1, s3, s1
+    str     s1, [x13, #4]
+
+    ldr     s1, [x14, #8]       // j + 2
+    fmul    s1, s0, s1
+    ldp     s2, s3, [x13, #8]
+    fadd    s1, s2, s1
+    str     s1, [x13, #8]
+
+    ldr     s1, [x14, #12]      // j + 3
+    fmul    s1, s0, s1
+    fadd    s1, s3, s1
+    str     s1, [x13, #12]
+
+    ldr     s1, [x14, #16]      // j + 4
+    fmul    s1, s0, s1
+    ldp     s2, s3, [x13, #16]
+    fadd    s1, s2, s1
+    str     s1, [x13, #16]
+
+    ldr     s1, [x14, #20]      // j + 5
+    fmul    s1, s0, s1
+    fadd    s1, s3, s1
+    str     s1, [x13, #20]
+
+    add     x11, x11, #24       // advance six f32 values
+    adds    x12, x12, #6
+    b.ne    LBB241_17           
+  ```
+
