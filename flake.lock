@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "mperf-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796093913,
+        "narHash": "sha256-pa9Ld/Izm6AVgdPGl5QTkBQXF3Km+syfkuzjN9W32O8=",
+        "owner": "tmcgilchrist",
+        "repo": "mperf",
+        "rev": "861821a84aff6facf25351a33374be51c473d93e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "tmcgilchrist",
+        "repo": "mperf",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795234589,
@@ -18,6 +34,7 @@
     },
     "root": {
       "inputs": {
+        "mperf-src": "mperf-src",
         "nixpkgs": "nixpkgs"
       }
     }

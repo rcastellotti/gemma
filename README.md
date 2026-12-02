@@ -191,3 +191,97 @@ theoretical peak.
   [tools](https://developer.apple.com/tutorials/instruments) to measure what the current local minima is and to go past
   it 
 + we need to add some correctness check, as fast and wrong is just wrong, sorry, i don't make the rules
+
+
+## ijk naive
+
+the problem with this kernel is that with row-major matrices `A[i,k]` is accessed contiguosly, while `B [k,j]` jumps an entire row on every inner-loop iteration. this access pattern has clearly poor locality, thus it causes a lot of cache misses, plainly illustrated:
+
+```
+
+A = [ a00 a01 ]     B = [ b00 b01 ]
+    [ a10 a11 ]         [ b10 b11 ]
+```
+to compute the first output row, this kernel visits B by columns: 
+```
+C[0,0]: b00 → b10
+C[0,1]: b01 → b11
+```
+
+but, in memory B is stored in row-major order:
+
+```
+b00 b01 | b10 b11
+```
+
+thus each inner loop jumps over b01 to reach the next value.
+
+
+
+
+```
+sudo mperf -e cycles \
+  -e instructions \
+  -e l1d-load-misses \
+  -e l1d-store-misses \
+  -e branch-misses \
+  -- ./zig-out/bin/bench run --case xl --kernel ijk --once
+
+running case: xl
+  running kernel: ijk
+    iteration 1/1
+
+case             kernel              M      N      K    time (ms)     GFLOP/s
+xl               ijk               512    512    512    1811.5652       0.148
+
+ Performance counter stats for './zig-out/bin/bench run --case xl --kernel ijk --once':
+
+         6,262,864,548  cycles
+        16,053,599,333  instructions              #    2.56  insn per cycle
+            21,765,903  l1d-load-misses
+             2,349,649  l1d-store-misses
+               569,853  branch-misses
+
+       3.199718000 seconds time elapsed
+
+       3.100701000 seconds user
+       0.088834000 seconds sys
+```
+
+## ikj
+
+the ikj swaps the order of operations, in the example above, to compute the first row it visits visits B by rows:
+```
+b00 → b01
+b10 → b11
+```
+thus elements are likely to already be in caches, we can measure the effect of this simple reordering:
+
+```
+$ sudo mperf -e cycles \
+  -e instructions \
+  -e l1d-load-misses \
+  -e l1d-store-misses \
+  -e branch-misses \
+  -- ./zig-out/bin/bench run --case xl --kernel ikj --once
+
+running case: xl
+  running kernel: ikj
+    iteration 1/1
+
+case             kernel              M      N      K    time (ms)     GFLOP/s
+xl               ikj               512    512    512     317.1809       0.846
+
+ Performance counter stats for './zig-out/bin/bench run --case xl --kernel ikj --once':
+
+         1,358,510,449  cycles
+         5,804,797,532  instructions              #    4.27  insn per cycle
+             1,096,510  l1d-load-misses
+               491,777  l1d-store-misses
+               573,148  branch-misses
+
+       0.704070000 seconds time elapsed
+
+       0.687062000 seconds user
+       0.008896000 seconds sys
+```
