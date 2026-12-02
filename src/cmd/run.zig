@@ -9,6 +9,7 @@ pub const Options = struct {
     case: ?[]const u8 = null,
     kernel: ?[]const u8 = null,
     once: bool = false,
+    json: bool = false,
 };
 
 pub fn parseOptions(
@@ -41,6 +42,8 @@ pub fn parseOptions(
             options.kernel = name;
         } else if (std.mem.eql(u8, arg, "--once")) {
             options.once = true;
+        } else if (std.mem.eql(u8, arg, "--json")) {
+            options.json = true;
         } else {
             try stderr.print("unknown option: {s}\n", .{arg});
             return error.InvalidArgument;
@@ -75,9 +78,13 @@ pub fn execute(
     var table: std.Io.Writer.Allocating = .init(allocator);
     defer table.deinit();
 
-    try table.writer.print("\n{s: <16} {s: <16} {s: >4} {s: >6} {s: >6} {s: >12} {s: >11}\n", .{
-        "case", "kernel", "M", "N", "K", "time (ms)", "GFLOP/s",
-    });
+    if (options.json) {
+        try table.writer.writeAll("[");
+    } else {
+        try table.writer.print("\n{s: <16} {s: <16} {s: >4} {s: >6} {s: >6} {s: >12} {s: >11}\n", .{
+            "case", "kernel", "M", "N", "K", "time (ms)", "GFLOP/s",
+        });
+    }
 
     try run(
         io,
@@ -86,6 +93,8 @@ pub fn execute(
         &table.writer,
         stderr,
     );
+
+    if (options.json) try table.writer.writeAll("]\n");
 
     try stdout.writeAll(table.written());
 }
@@ -156,9 +165,16 @@ fn runCase(
         const ms = ns / 1e6;
         const gflops = operations / ns;
 
-        try table.print("{s: <16} {s: <16} {d: >4} {d: >6} {d: >6} {d: >12.4} {d: >11.3}\n", .{
-            tc.name, kernel.name, tc.m, tc.n, tc.p, ms, gflops,
-        });
+        if (options.json) {
+            if (table.end != 1) try table.writeAll(",");
+            try table.print("{{\"case\":\"{s}\",\"kernel\":\"{s}\",\"m\":{d},\"n\":{d},\"k\":{d},\"time_ms\":{d:.8},\"gflops\":{d:.8}}}", .{
+                tc.name, kernel.name, tc.m, tc.n, tc.p, ms, gflops,
+            });
+        } else {
+            try table.print("{s: <16} {s: <16} {d: >4} {d: >6} {d: >6} {d: >12.4} {d: >11.3}\n", .{
+                tc.name, kernel.name, tc.m, tc.n, tc.p, ms, gflops,
+            });
+        }
     }
 }
 
