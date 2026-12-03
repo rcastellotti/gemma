@@ -85,6 +85,12 @@
       let
         pkgs = import nixpkgs { inherit system; };
         stream = streamFor system;
+        python = pkgs.python3.withPackages (ps: with ps; [
+          ipykernel
+          matplotlib
+          numpy
+          pandas
+        ]);
       in
       {
         default = pkgs.mkShell {
@@ -94,6 +100,7 @@
             pkgs.fish
             pkgs.clang-tools
             stream
+            python
           ] ++ nixpkgs.lib.optionals (builtins.elem system darwinSystems) [ (packageFor system) ];
           shellHook = ''
             if [[ $- == *i* ]]; then
