@@ -333,3 +333,49 @@ LBB241_17:
     b.ne    LBB241_17           
   ```
 
+## Measuring serial memory bandwidth
+
+The development shell also provides the upstream STREAM Triad benchmark, fetched and hash-pinned by Nix. Run it with:
+
+```sh
+nix develop
+stream
+```
+
+The package uses 32 million double-precision elements per array (about 768 MiB total across three arrays) and 20 iterations, so the data set is larger than cache. Use the `Triad` best rate in `MB/s`; divide by 1000 to convert it to decimal `GB/s`. Repeat runs while the machine is idle and use a representative median.
+
+On macOS, the STREAM wrapper requests `QOS_CLASS_USER_INITIATED`, which biases scheduling toward performance cores. macOS does not provide a supported public API to pin a thread to a specific core, so this is a scheduling preference rather than a guarantee. The M2's published 100 GB/s is whole-chip bandwidth and should not be used as the single-thread result.
+
+```
+rc@bearbook ~/g/gemma (feat/roofline-stream-analysis)> stream
+-------------------------------------------------------------
+STREAM version $Revision: 5.10 $
+-------------------------------------------------------------
+This system uses 8 bytes per array element.
+-------------------------------------------------------------
+Array size = 32000000 (elements), Offset = 0 (elements)
+Memory per array = 244.1 MiB (= 0.2 GiB).
+Total memory required = 732.4 MiB (= 0.7 GiB).
+Each kernel will be executed 20 times.
+ The *best* time for each kernel (excluding the first iteration)
+ will be used to compute the reported bandwidth.
+-------------------------------------------------------------
+Your clock granularity/precision appears to be 1 microseconds.
+Each test below will take on the order of 13988 microseconds.
+   (= 13988 clock ticks)
+Increase the size of the arrays if this shows that
+you are not getting at least 20 clock ticks per test.
+-------------------------------------------------------------
+WARNING -- The above is only a rough guideline.
+For best results, please be sure you know the
+precision of your system timer.
+-------------------------------------------------------------
+Function    Best Rate MB/s  Avg time     Min time     Max time
+Copy:           76888.1     0.006757     0.006659     0.006975
+Scale:          57494.7     0.008955     0.008905     0.009075
+Add:            57953.4     0.013318     0.013252     0.013444
+Triad:          58019.2     0.013302     0.013237     0.013445
+-------------------------------------------------------------
+Solution Validates: avg error less than 1.000000e-13 on all three arrays
+-------------------------------------------------------------
+```
