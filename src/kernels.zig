@@ -33,7 +33,6 @@ pub fn ikj(
         for (0..n) |j| {
             c_row[j] = 0.0;
         }
-
         for (0..p) |k| {
             const a_value = a[i * p + k];
             const b_row = b + k * n;
