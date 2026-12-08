@@ -79,7 +79,9 @@ and one more: `gettimeofday` can jump if NTP adjusts the clock.
 every problem? okay, got me, i lied, of course this is not measuring performance for accelerators
 that's something for later, spoiler: we will use accelerator specific timers.
 
-ok, so... good to go? not quite. the `16×16×16` case takes about 1.4 microseconds, so even a few tens of nanoseconds spent reading the clock can show up in the measurement. a first improvement is to time a batch of calls and divide the elapsed time by the number of calls:
+ok, so... good to go? not quite. the `16×16×16` case takes about 1.4 microseconds, so even a few tens of nanoseconds
+spent reading the clock can show up in the measurement. a first improvement is to time a batch of calls and divide the
+elapsed time by the number of calls:
 
 ```c
 #define ITERATIONS 10000
@@ -92,7 +94,9 @@ end = now_ns();
 time_per_call = (double)(end - start) / ITERATIONS;
 ```
 
-that gives us a batch of roughly 14 ms for the tiny case, with just two clock reads. but 10,000 iterations get expensive as the matrices grow, so we use a *calibration* loop to pick an iteration count for each case. we start with one iteration and double the count until the batch reaches 50 ms or we hit the iteration cap:
+that gives us a batch of roughly 14 ms for the tiny case, with just two clock reads. but 10,000 iterations get expensive
+as the matrices grow, so we use a *calibration* loop to pick an iteration count for each case. we start with one
+iteration and double the count until the batch reaches 50 ms or we hit the iteration cap:
 
 ```c
 #define TARGET_TIME 0.05
@@ -109,7 +113,8 @@ while (1) {
 }
 ```
 
-why 50 ms? to get a sense of the timing cost, we ran `scripts/clock.zig` to time an empty region one million times on our linux machine:
+why 50 ms? to get a sense of the timing cost, we ran `scripts/clock.zig` to time an empty region one million times on
+our linux machine:
 
 ```text
 Nominal resolution: 1 ns
@@ -120,7 +125,9 @@ Maximum overhead:   70051 ns
 Identical readings: 0
 ```
 
-the median empty-region measurement was 20 ns, and the 99th percentile was 40 ns. if we want a timing cost of 40 ns to account for at most 0.1% of a measurement, the batch needs to last at least 40 µs. at our 50 ms target, those same 40 ns account for just 0.00008% of the measured time.
+the median empty-region measurement was 20 ns, and the 99th percentile was 40 ns. if we want a timing cost of 40 ns to
+account for at most 0.1% of a measurement, the batch needs to last at least 40 µs. at our 50 ms target, those same 40 ns
+account for just 0.00008% of the measured time.
 
 ok, we are done, or are we?
 
@@ -193,9 +200,12 @@ theoretical peak.
 + we need to add some correctness check, as fast and wrong is just wrong, sorry, i don't make the rules
 
 
-## ijk naive
+## `CPU/ijk`
 
-the problem with this kernel is that with row-major matrices `A[i,k]` is accessed contiguosly, while `B [k,j]` jumps an entire row on every inner-loop iteration. this access pattern has clearly poor locality, thus it causes a lot of cache misses, plainly illustrated:
+the problem with this kernel is that with row-major matrices `A[i,k]` is
+accessed contiguosly, while `B [k,j]` jumps an entire row on every inner-loop
+iteration. this access pattern has clearly poor locality, thus it causes a lot
+of cache misses, plainly illustrated:
 
 ```
 
@@ -217,36 +227,22 @@ b00 b01 | b10 b11
 
 thus each inner loop jumps over b01 to reach the next value.
 
+Inspecting the trace saved in `traces/ijk-xl.trace` (`./zig-out/bin/bench run --kernel CPU/ijk --case xl --once`) we can
+see:
+
 ```sh
-sudo mperf -e cycles \
-  -e instructions \
-  -e l1d-load-misses \
-  -e l1d-store-misses \
-  -e branch-misses \
-  -- ./zig-out/bin/bench run --case xl --kernel ijk --once
+* All *
+├─ Cycles                  769.228.188
+├─ L1D Cache Load Misses   189.019.072
+├─ L1D Cache Store Misses   11.099.477
+└─ L1D TLB Misses               85.461
 
-running case: xl
-  running kernel: ijk
-    iteration 1/1
-
-case             kernel              M      N      K    time (ms)     GFLOP/s
-xl               ijk               512    512    512    1811.5652       0.148
-
- Performance counter stats for './zig-out/bin/bench run --case xl --kernel ijk --once':
-
-         6,262,864,548  cycles
-        16,053,599,333  instructions              #    2.56  insn per cycle
-            21,765,903  l1d-load-misses
-             2,349,649  l1d-store-misses
-               569,853  branch-misses
-
-       3.199718000 seconds time elapsed
-
-       3.100701000 seconds user
-       0.088834000 seconds sys
 ```
 
-## ikj
+This means every 4.1 cycles on average we miss cache and have to fetch data in slower memory, this seems to be the major
+bottleneck for this kernel, let's move on to `ikj`.
+
+## `CPU/ikj`
 
 the ikj swaps the order of operations, in the example above, to compute the first row it visits visits B by rows:
 ```
@@ -255,39 +251,21 @@ b10 → b11
 ```
 thus elements are likely to already be in caches, we can measure the effect of this simple reordering:
 
+Inspecting the trace saved in `traces/ikj-xl.trace` (`./zig-out/bin/bench run --kernel CPU/ikj --case xl --once`) we can
+see:
+
 ```sh
-$ sudo mperf -e cycles \
-  -e instructions \
-  -e l1d-load-misses \
-  -e l1d-store-misses \
-  -e branch-misses \
-  -- ./zig-out/bin/bench run --case xl --kernel ikj --once
-
-running case: xl
-  running kernel: ikj
-    iteration 1/1
-
-case             kernel              M      N      K    time (ms)     GFLOP/s
-xl               ikj               512    512    512     317.1809       0.846
-
- Performance counter stats for './zig-out/bin/bench run --case xl --kernel ikj --once':
-
-         1,358,510,449  cycles
-         5,804,797,532  instructions              #    4.27  insn per cycle
-             1,096,510  l1d-load-misses
-               491,777  l1d-store-misses
-               573,148  branch-misses
-
-       0.704070000 seconds time elapsed
-
-       0.687062000 seconds user
-       0.008896000 seconds sys
+* All *
+├─ Cycles                  696.906.560
+├─ L1D Cache Load Misses     3.050.011
+├─ L1D Cache Store Misses      309.168
+└─ L1D TLB Misses               12.927
 ```
 
-furthermore, the compiler is unrolling with a factor of 6:
+furthermore, the compiler is now able to do unrolling with a factor of 6:
 
 ```sh
-zig build-exe src/main.zig -O ReleaseFast -mcpu=native -femit-asm=/tmp/bench.s
+zig build-exe src/main.zig  -O ReleaseFast -mcpu=native -femit-asm=/tmp/bench.s
 ```
 
 ```asm
@@ -332,6 +310,40 @@ LBB241_17:
     adds    x12, x12, #6
     b.ne    LBB241_17           
   ```
+
+With this kernel in the `xl` test case we advance through `B` in 4 byte steps (compared to the previous 512*4=2048 steps)
+this massively reduces the `L1D Cache Load misses`, but this approach can be further refined, with the following kernel
+
+
+## `CPU/ikj_hoist`
+
+A quick improvement we can immediately do is storing `a_value` once per k and use it for the next 512 updates.
+
+In this case, the recorded cycle count drops by around 27.52%, from 696,906,560 to 505,108,854.
+L1D cache load misses also decrease from 3,050,011 to 2,625,510, and store misses decrease from 309,168 to 198,193.
+
+```sh
+* All *
+├─ Cycles                  505.108.854      n/a
+├─ L1D Cache Load Misses     2.625.510      n/a
+├─ L1D Cache Store Misses      198.193      n/a
+└─ L1D TLB Misses               13.159      n/a
+```
+
+let' s quickly recap the numbers before moving to a slightly more advanced optimitazion technique:
+
+
+```sh
+rc@bearbook ~/g/gemma (main)> ./zig-out/bin/bench run --case xl  --once 2>/dev/null
+
+case             kernel              M      N      K    time (ms)     GFLOP/s
+xl               CPU/ijk           512    512    512     108.8659       2.466
+xl               CPU/ikj           512    512    512      40.3218       6.657
+xl               CPU/ikj_hoist     512    512    512      29.1832       9.198
+```
+
+todo: move this in the bechmarking section under the roofline model subsection with some explanation
+
 
 ## Measuring serial memory bandwidth
 

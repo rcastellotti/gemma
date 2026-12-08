@@ -37,6 +37,7 @@ pub const Kernel = struct {
 };
 
 pub const ks = [_]Kernel{
-    .{ .name = "ijk", .run = &kernels.ijk },
-    .{ .name = "ikj", .run = &kernels.ikj },
+    .{ .name = "CPU/ijk", .run = &kernels.ijk },
+    .{ .name = "CPU/ikj", .run = &kernels.ikj },
+    .{ .name = "CPU/ikj_hoist", .run = &kernels.ikj_hoist },
 };
