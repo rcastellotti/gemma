@@ -40,4 +40,5 @@ pub const ks = [_]Kernel{
     .{ .name = "CPU/ijk", .run = &kernels.ijk },
     .{ .name = "CPU/ikj", .run = &kernels.ikj },
     .{ .name = "CPU/ikj_hoist", .run = &kernels.ikj_hoist },
+    .{ .name = "CPU/ikj_vectorized", .run = &kernels.ikj_vectorized },
 };
